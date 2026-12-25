@@ -1,0 +1,27 @@
+[project]
+name = "systrace-agent"
+version = "0.1.0"
+description = "Autonomous Linux & Cross-OS System Forensics AI Agent instrumented with Sentry Agent Tracing"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "Mochamad Syaiful Anwar", email = "cipooel_4321@yahoo.com" }
+]
+dependencies = [
+    "sentry-sdk>=2.20.0",
+    "openai>=1.60.0",
+    "python-dotenv>=1.0.1",
+    "rich>=13.9.0",
+    "pydantic>=2.10.0",
+]
+
+[project.scripts]
+systrace = "systrace_agent.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/systrace_agent"]
