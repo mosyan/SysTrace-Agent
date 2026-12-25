@@ -13,9 +13,10 @@
 - [ ] Configure Sentry project (`SENTRY_DSN`) & LLM provider credentials in local `.env`.
 
 ## Phase 1 — Baseline Agent (`v0.1-naive`) + Full Sentry Instrumentation
-- [ ] Build read-only forensic tools (`inspect_kernel_logs`, `inspect_storage_layout`, `inspect_service_health`, `inspect_config_file`) + reproducible forensic incident fixtures (real anonymized kernel/storage/service logs).
-- [ ] Implement `v0.1-naive` ReAct agent loop instrumented with Sentry Agent Tracing (`gen_ai.invoke_agent`, `gen_ai.chat`, `gen_ai.execute_tool`, token & latency attributes).
-- [ ] Run baseline incidents and verify traces appear cleanly in Sentry **Agents Dashboard**.
+- [x] Build read-only forensic tools (`inspect_kernel_logs`, `inspect_storage_layout`, `inspect_service_health`, `inspect_config_file`) + reproducible forensic incident fixtures (real anonymized kernel/storage/service logs).
+- [x] Implement `v0.1-naive` & `v0.2-optimized` ReAct agent loop instrumented with Sentry Agent Tracing (`gen_ai.invoke_agent`, `gen_ai.chat`, `gen_ai.execute_tool`, token & latency attributes).
+- [x] Add automated unit tests verifying log windowing (>80% reduction), dedup cache, and actionable config errors.
+- [ ] Run baseline & optimized incidents against live LLM + Sentry and verify traces appear cleanly in Sentry **Agents Dashboard**.
 
 ## Phase 2 — Trace Forensics (Exposing Real Agent Failure Modes)
 - [ ] Capture and analyze baseline Sentry waterfall traces.
