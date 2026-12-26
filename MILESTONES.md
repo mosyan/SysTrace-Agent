@@ -35,5 +35,5 @@
 ## Phase 4 — Polish, Open-Source Release & DEV.to Article
 - [x] Update `README.md` with real Before vs. After telemetry table and Sentry Trace IDs.
 - [x] Write publication-grade English DEV.to submission post ([`docs/DEVTO_SUBMISSION.md`](./docs/DEVTO_SUBMISSION.md)) with `#sentrychallenge`.
-- [ ] Push full milestone history to GitHub (`git push -u origin main`) and attach Sentry screenshots to DEV.to post.
-- [ ] Publish on DEV.to before December 27, 2026 deadline!
+- [x] Push full milestone history to GitHub (`git push -u origin main --tags`) and attach Sentry screenshots to DEV.to post.
+- [x] Publish on DEV.to before December 27, 2026 deadline! — Live at https://dev.to/mosyan/my-linux-forensics-ai-agent-hard-crashed-at-21696-tokens-debugging-it-end-to-end-with-sentry-1hk0

@@ -2,7 +2,7 @@
 
 **Autonomous Linux & Cross-OS System Forensics AI Agent — Instrumented, Debugged & Optimized with Sentry Agent Tracing**
 
-> Built for the **DEV.to Sentry Agent Tracing Challenge (`#sentrychallenge`)** — proving with live production traces in Sentry's **AI Agents Dashboard** how naive autonomous diagnostic agents silently explode token budgets, hard-crash on context limits, and serialize slow tool calls — and how trace-driven engineering turns crashes into sub-5-second root-cause analyses.
+> Built for the **DEV.to Sentry Agent Tracing Challenge (`#sentrychallenge`)** — [Read the full submission post on DEV.to →](https://dev.to/mosyan/my-linux-forensics-ai-agent-hard-crashed-at-21696-tokens-debugging-it-end-to-end-with-sentry-1hk0) — proving with live production traces in Sentry's **AI Agents Dashboard** how naive autonomous diagnostic agents silently explode token budgets, hard-crash on context limits, and serialize slow tool calls — and how trace-driven engineering turns crashes into sub-5-second root-cause analyses.
 
 ---
 
