@@ -49,7 +49,8 @@ Three small implementation details made our Sentry traces crystal clean:
 2. **One trace per agent run:** Calling `sentry_sdk.new_trace()` inside `with sentry_sdk.new_scope():` ensures side-by-side benchmark runs don't collapse into one giant trace ID.
 3. **Proper sibling tool spans (even in parallel threads):** Each `gen_ai.chat` span closes *before* tools execute so tool I/O latency never inflates LLM duration. In optimized mode, parallel `ThreadPoolExecutor` workers pass `parent_span=root_span` directly to `sentry_sdk.start_span(...)`.
 
-> 📸 **[INSERT SCREENSHOT 1: Sentry AI Agents Dashboard showing `SysTrace-Agent`, `hasInsightsAgentMonitoring` active, and span latency/token breakdown]**
+![Sentry AI Agents Overview showing 6 runs, 12 LLM calls, 28,705 tokens, and 26 tool calls](https://raw.githubusercontent.com/mosyan/SysTrace-Agent/main/docs/screenshots/01-ai-agents-overview.png)
+*(Screenshot: `docs/screenshots/01-ai-agents-overview.png` — feel free to re-upload directly in the DEV.to editor.)*
 
 ---
 
@@ -88,14 +89,23 @@ On `chromeos-sigill` and `oom-swap-thrash`, Turn 1 called `inspect_kernel_logs()
 {"error":{"message":"prompt token count of 19090 exceeds the limit of 12288","code":"model_max_prompt_tokens_exceeded"}}
 ```
 
-> 📸 **[INSERT SCREENSHOT 2: Sentry Issue `SYSTRACE-AGENT-1` (`7919628804`) showing stack trace in `systrace_agent/agent.py` & `BadRequestError` payload]**
+![Sentry Issue SYSTRACE-AGENT-1 showing BadRequestError token limit overflow](https://raw.githubusercontent.com/mosyan/SysTrace-Agent/main/docs/screenshots/02-issue-token-limit-crash.png)
+*(Screenshot: `docs/screenshots/02-issue-token-limit-crash.png`)*
 
 ### 2. Sequential Tool Latency Waterfall
 In baseline trace `7306019ee26a4134806fee4e993489cd`, the waterfall clearly exposed 5 back-to-back `gen_ai.execute_tool` spans taking **~180 ms each** in a strict staircase (~900 ms wall time just waiting on independent read-only checks).
 
 In optimized trace `1cdebcb45c2c4ffbb4ccb76367d83f12`, all 4 read-only tool spans overlap concurrently in **~64 ms** wall time — and on the one comparable passing scenario (`ufs2-mount-panic`), end-to-end latency dropped **20.6% (`5.98s → 4.74s`)**.
 
-> 📸 **[INSERT SCREENSHOT 3: Side-by-side waterfall comparison of `7306019ee26a4134806fee4e993489cd` (baseline crash + staircase) vs `1cdebcb45c2c4ffbb4ccb76367d83f12` (optimized parallel PASS)]**
+**Before (`v0.1-naive` — `7306019ee26a4134806fee4e993489cd`, sequential 180 ms tool staircase + hard crash):**
+![Baseline chromeos-sigill sequential waterfall crash](https://raw.githubusercontent.com/mosyan/SysTrace-Agent/main/docs/screenshots/03-baseline-chromeos-waterfall.png)
+
+![Baseline chromeos-sigill Agent Activity timeline](https://raw.githubusercontent.com/mosyan/SysTrace-Agent/main/docs/screenshots/03b-baseline-chromeos-agent-activity.png)
+
+**After (`v0.2-traced` — `1cdebcb45c2c4ffbb4ccb76367d83f12`, parallel 64–80 ms tool spans + clean `PASS`):**
+![Optimized oom-swap-thrash parallel waterfall pass](https://raw.githubusercontent.com/mosyan/SysTrace-Agent/main/docs/screenshots/04-optimized-oom-waterfall.png)
+
+![Optimized oom-swap-thrash Agent Activity timeline](https://raw.githubusercontent.com/mosyan/SysTrace-Agent/main/docs/screenshots/04b-optimized-oom-agent-activity.png)
 
 ### 3. The Bonus Catch: A `200 OK` Dangerous Fix Suggestion
 When I inspected `gen_ai.response.text` on the *passing* `chromeos-sigill` optimized trace (`85be4acd6dfc4378885a7726e73d315f`), `gpt-4o-mini` nailed the root cause (`SIGILL` on `VEX BMI2 MULX` / `ADX ADCX` on an Ivy Bridge i3-3110M).
@@ -105,6 +115,9 @@ Then it confidently suggested:
 echo "" | sudo tee /etc/ld.so.preload
 ```
 Wait — **don't run that.** `/etc/ld.so.preload` holds `libaes_trap.so`, which emulates `MOVBE` and `AES-NI` for critical ChromeOS binaries like `crosh`. Wiping it fixes nothing and breaks even more apps — the real fix is *extending* the trap library to emulate `ADCX`/`ADOX`/`MULX`/`CLFLUSHOPT`.
+
+**Optimized `chromeos-sigill` Trace (`85be4acd6dfc4378885a7726e73d315f` — 67% faster Turn 1, `Issues: 0`, yet hidden dangerous suggestion in output):**
+![Optimized chromeos-sigill parallel waterfall](https://raw.githubusercontent.com/mosyan/SysTrace-Agent/main/docs/screenshots/05-optimized-chromeos-waterfall.png)
 
 Without capturing `gen_ai.response.text` inside Sentry traces, dashboards would just show a happy green `PASS` while an autonomous agent quietly handed out a destructive command.
 

@@ -67,6 +67,31 @@ Model: `gh/gpt-4o-mini` (via local OpenAI-compatible proxy). Full raw output in 
 
 ---
 
+## 📸 Sentry AI Agents Dashboard & Trace Evidence
+
+### 1. AI Agents Overview (6 Runs · 12 LLM Calls · 28,705 Tokens · 26 Tool Calls)
+![Sentry AI Agents Overview](./docs/screenshots/01-ai-agents-overview.png)
+
+### 2. Captured Hard Crash — Issue `SYSTRACE-AGENT-1` (`model_max_prompt_tokens_exceeded`)
+![Sentry Issue SYSTRACE-AGENT-1](./docs/screenshots/02-issue-token-limit-crash.png)
+
+### 3. Before (`v0.1-naive`): Sequential Tool Staircase + Hard Crash (`7306019e`)
+| Waterfall View | Agent Activity Timeline |
+| :---: | :---: |
+| ![Baseline chromeos-sigill Waterfall](./docs/screenshots/03-baseline-chromeos-waterfall.png) | ![Baseline chromeos-sigill Agent Activity](./docs/screenshots/03b-baseline-chromeos-agent-activity.png) |
+
+### 4. After (`v0.2-traced`): Parallel Tools + Clean `PASS` (`1cdebcb4` — `oom-swap-thrash`)
+| Waterfall View | Agent Activity Timeline |
+| :---: | :---: |
+| ![Optimized oom-swap-thrash Waterfall](./docs/screenshots/04-optimized-oom-waterfall.png) | ![Optimized oom-swap-thrash Agent Activity](./docs/screenshots/04b-optimized-oom-agent-activity.png) |
+
+### 5. After (`v0.2-traced`): `chromeos-sigill` Parallel `PASS` (`85be4acd` — 67% Faster First Turn)
+| Waterfall View | Agent Activity Timeline |
+| :---: | :---: |
+| ![Optimized chromeos-sigill Waterfall](./docs/screenshots/05-optimized-chromeos-waterfall.png) | ![Optimized chromeos-sigill Agent Activity](./docs/screenshots/05b-optimized-chromeos-agent-activity.png) |
+
+---
+
 ## 🚀 Quick Start
 
 ```bash

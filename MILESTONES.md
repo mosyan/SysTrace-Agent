@@ -24,7 +24,7 @@
   1. **Token Explosion & Hard Crash (`SYSTRACE-AGENT-1`):** 58,591 & 51,499 char raw log dumps blew past 12,288-token context limit (21,696 & 19,090 prompt tokens).
   2. **Sequential Tool Latency Bottleneck:** ~180 ms/tool sequential calls vs ~64 ms concurrent execution with `parent_span`.
   3. **Subtle `200 OK` Reasoning Hallucination:** Caught `gpt-4o-mini` recommending deleting `libaes_trap.so` from `/etc/ld.so.preload` in `gen_ai.response.text`.
-- [ ] Capture clean Sentry Dashboard screenshots (AI Agents Dashboard, `SYSTRACE-AGENT-1` issue, Before vs After waterfall).
+- [x] Capture clean Sentry Dashboard screenshots (AI Agents Dashboard, `SYSTRACE-AGENT-1` issue, Before vs After waterfalls & Agent Activity timelines) — curated 8 PNGs in `docs/screenshots/`.
 
 ## Phase 3 — Trace-Driven Optimization (`v0.2-optimized`)
 - [x] Implement structured log windowing & severity-filtered summarization at tool boundary (-94.6% to -96.6% tool payload size).
