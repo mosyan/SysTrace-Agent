@@ -9,7 +9,7 @@ authors = [
     { name = "Mochamad Syaiful Anwar", email = "cipooel_4321@yahoo.com" }
 ]
 dependencies = [
-    "sentry-sdk>=2.20.0",
+    "sentry-sdk>=3.0.0",
     "openai>=1.60.0",
     "python-dotenv>=1.0.1",
     "rich>=13.9.0",

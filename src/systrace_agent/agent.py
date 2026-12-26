@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from typing import Any
 
 import sentry_sdk
+from sentry_sdk.consts import SPANDATA
+from sentry_sdk.traces import SpanStatus
 from openai import OpenAI
 
 from .config import Settings
@@ -53,6 +55,8 @@ class AgentRunResult:
     tool_errors: int
     raw_tool_chars: int
     final_answer: str
+    status: str = "ok"
+    error_message: str | None = None
 
 
 class SysTraceAgent:
@@ -90,6 +94,8 @@ class SysTraceAgent:
         llm_turns = 0
         final_answer = ""
         trace_id: str | None = None
+        run_status = "ok"
+        error_message: str | None = None
         t0 = time.perf_counter()
 
         with trace_agent_run(
@@ -98,40 +104,63 @@ class SysTraceAgent:
             scenario=scenario,
             model=self.settings.llm_model,
             user_prompt=prompt,
-        ) as tx:
-            trace_id = getattr(tx, "trace_id", None)
+        ) as root_span:
+            trace_id = getattr(root_span, "trace_id", None)
 
             for turn in range(1, self.max_turns + 1):
                 llm_turns = turn
 
                 # 1. LLM Call Span (ended BEFORE running tools so tool latency isn't merged into LLM span!)
-                with trace_llm_chat(
-                    model=self.settings.llm_model,
-                    provider=self.settings.llm_provider,
-                    turn_index=turn,
-                    messages=messages,
-                ) as llm_span:
-                    resp = self.client.chat.completions.create(
+                try:
+                    with trace_llm_chat(
                         model=self.settings.llm_model,
+                        provider=self.settings.llm_provider,
+                        turn_index=turn,
                         messages=messages,
-                        tools=toolbox.tool_schemas(),
-                        tool_choice="auto",
-                        temperature=0.1,
-                    )
-                    msg = resp.choices[0].message
-                    usage = getattr(resp, "usage", None)
-                    in_tok = int(getattr(usage, "prompt_tokens", 0) or 0)
-                    out_tok = int(getattr(usage, "completion_tokens", 0) or 0)
-                    total_in += in_tok
-                    total_out += out_tok
+                        parent_span=root_span,
+                    ) as llm_span:
+                        try:
+                            resp = self.client.chat.completions.create(
+                                model=self.settings.llm_model,
+                                messages=messages,
+                                tools=toolbox.tool_schemas(),
+                                tool_choice="auto",
+                                temperature=0.1,
+                            )
+                        except Exception as exc:
+                            llm_span.status = SpanStatus.ERROR
+                            llm_span.set_attribute("error.type", type(exc).__name__)
+                            llm_span.set_attribute("error.message", str(exc)[:1000])
+                            raise
+                        msg = resp.choices[0].message
+                        usage = getattr(resp, "usage", None)
+                        in_tok = int(getattr(usage, "prompt_tokens", 0) or 0)
+                        out_tok = int(getattr(usage, "completion_tokens", 0) or 0)
+                        total_in += in_tok
+                        total_out += out_tok
 
-                    resp_model = getattr(resp, "model", None) or self.settings.llm_model
-                    content_text = msg.content or ""
-                    record_llm_usage(llm_span, resp_model, in_tok, out_tok, content_text)
+                        resp_model = getattr(resp, "model", None) or self.settings.llm_model
+                        content_text = msg.content or ""
+                        tool_calls = msg.tool_calls or []
+                        record_llm_usage(
+                            llm_span,
+                            resp_model,
+                            in_tok,
+                            out_tok,
+                            content_text,
+                            tool_calls_count=len(tool_calls),
+                        )
+                except Exception as exc:
+                    run_status = "error"
+                    error_message = f"{type(exc).__name__}: {exc}"
+                    root_span.status = SpanStatus.ERROR
+                    root_span.set_attribute("error.type", type(exc).__name__)
+                    root_span.set_attribute("error.message", str(exc)[:1000])
+                    sentry_sdk.capture_exception(exc)
+                    break
 
                 # Append assistant message to conversation history
                 assistant_msg: dict[str, Any] = {"role": "assistant", "content": content_text}
-                tool_calls = msg.tool_calls or []
                 if tool_calls:
                     assistant_msg["tool_calls"] = [
                         {
@@ -152,9 +181,9 @@ class SysTraceAgent:
 
                 # 2. Tool Execution Spans (sequential in baseline; parallel in optimized!)
                 if self.mode == "optimized" and len(tool_calls) > 1:
-                    results = self._run_tools_parallel(toolbox, tool_calls)
+                    results = self._run_tools_parallel(toolbox, tool_calls, parent_span=root_span)
                 else:
-                    results = self._run_tools_sequential(toolbox, tool_calls)
+                    results = self._run_tools_sequential(toolbox, tool_calls, parent_span=root_span)
 
                 for tc_id, tool_output in results:
                     messages.append(
@@ -165,15 +194,21 @@ class SysTraceAgent:
                         }
                     )
 
-            # Attach summary metrics on root agent transaction
-            tx.set_data("gen_ai.usage.input_tokens", total_in)
-            tx.set_data("gen_ai.usage.output_tokens", total_out)
-            tx.set_data("gen_ai.usage.total_tokens", total_in + total_out)
-            tx.set_data("agent.llm_turns", llm_turns)
-            tx.set_data("agent.tool_calls", toolbox.stats["tool_calls"])
-            tx.set_data("agent.cache_hits", toolbox.stats["cache_hits"])
-            tx.set_data("agent.redundant_calls", toolbox.stats["redundant_calls"])
-            tx.set_data("agent.tool_errors", toolbox.stats["tool_errors"])
+            # Attach summary metrics on root agent span
+            root_span.set_attributes(
+                {
+                    SPANDATA.GEN_AI_USAGE_INPUT_TOKENS: total_in,
+                    SPANDATA.GEN_AI_USAGE_OUTPUT_TOKENS: total_out,
+                    SPANDATA.GEN_AI_USAGE_TOTAL_TOKENS: total_in + total_out,
+                    "agent.llm_turns": llm_turns,
+                    "agent.tool_calls": toolbox.stats["tool_calls"],
+                    "agent.cache_hits": toolbox.stats["cache_hits"],
+                    "agent.redundant_calls": toolbox.stats["redundant_calls"],
+                    "agent.tool_errors": toolbox.stats["tool_errors"],
+                    "agent.raw_tool_chars": toolbox.stats["raw_chars_returned"],
+                    SPANDATA.GEN_AI_RESPONSE_TEXT: final_answer[:4000],
+                }
+            )
 
         duration = time.perf_counter() - t0
         return AgentRunResult(
@@ -192,9 +227,13 @@ class SysTraceAgent:
             tool_errors=toolbox.stats["tool_errors"],
             raw_tool_chars=toolbox.stats["raw_chars_returned"],
             final_answer=final_answer,
+            status=run_status,
+            error_message=error_message,
         )
 
-    def _exec_single_tool(self, toolbox: ForensicToolbox, tc: Any) -> tuple[str, str]:
+    def _exec_single_tool(
+        self, toolbox: ForensicToolbox, tc: Any, parent_span: Any = None
+    ) -> tuple[str, str]:
         name = tc.function.name
         try:
             args = json.loads(tc.function.arguments or "{}")
@@ -203,31 +242,31 @@ class SysTraceAgent:
         except Exception:
             args = {}
 
-        with trace_tool_call(tool_name=name, arguments=args) as span:
+        with trace_tool_call(tool_name=name, arguments=args, parent_span=parent_span) as span:
             output, cache_hit = toolbox.execute(name, args)
-            span.set_data("agent.tool.cache_hit", cache_hit)
-            span.set_data("gen_ai.tool.output", output[:4000])
-            span.set_data("agent.tool.output_chars", len(output))
+            span.set_attributes(
+                {
+                    "agent.tool.cache_hit": cache_hit,
+                    SPANDATA.GEN_AI_TOOL_CALL_RESULT: output[:4000],
+                    "agent.tool.output_chars": len(output),
+                }
+            )
+            if output.startswith(("ERROR", "File not found:", "No matching lines.")):
+                span.status = SpanStatus.ERROR
         return tc.id, output
 
     def _run_tools_sequential(
-        self, toolbox: ForensicToolbox, tool_calls: list[Any]
+        self, toolbox: ForensicToolbox, tool_calls: list[Any], parent_span: Any = None
     ) -> list[tuple[str, str]]:
-        return [self._exec_single_tool(toolbox, tc) for tc in tool_calls]
+        return [self._exec_single_tool(toolbox, tc, parent_span=parent_span) for tc in tool_calls]
 
     def _run_tools_parallel(
-        self, toolbox: ForensicToolbox, tool_calls: list[Any]
+        self, toolbox: ForensicToolbox, tool_calls: list[Any], parent_span: Any = None
     ) -> list[tuple[str, str]]:
-        # Propagate Sentry isolation scope cleanly across worker threads
-        parent_scope = sentry_sdk.get_isolation_scope()
-        parent_span = sentry_sdk.get_current_span()
-
-        def worker(tc: Any) -> tuple[str, str]:
-            with sentry_sdk.new_scope() as scope:
-                scope.set_client(parent_scope.get_client())
-                if parent_span is not None:
-                    scope.span = parent_span
-                return self._exec_single_tool(toolbox, tc)
-
         with ThreadPoolExecutor(max_workers=min(4, len(tool_calls))) as pool:
-            return list(pool.map(worker, tool_calls))
+            return list(
+                pool.map(
+                    lambda tc: self._exec_single_tool(toolbox, tc, parent_span=parent_span),
+                    tool_calls,
+                )
+            )
